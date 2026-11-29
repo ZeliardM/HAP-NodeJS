@@ -44,6 +44,15 @@ export type ControllerIdentifier = string | ControllerType
 export type StateChangeDelegate = () => void
 
 /**
+ * Saves the controller's state before it returns, for state that must be stored before
+ * the request that changed it is answered. Throws when the state cannot be saved now,
+ * as before the accessory's storage has loaded, and the stored state stays as it was.
+ *
+ * @group Controller API
+ */
+export type StateSaveDelegate = () => void
+
+/**
  * @group Controller API
  */
 export interface ControllerConstructor {
@@ -186,6 +195,16 @@ export interface SerializableController<M extends ControllerServiceMap = Control
    * @param delegate - The {@link StateChangeDelegate} to call when controller state has changed
    */
   setupStateChangeDelegate(delegate?: StateChangeDelegate): void
+
+  /**
+   * This optional method is called once upon setup, after {@link setupStateChangeDelegate}. It supplies a function
+   * the Controller calls instead of the {@link StateChangeDelegate} for a change that must be saved before the request
+   * that made it is answered.
+   * The delegate parameter can be undefined when the controller is removed and the state save delegate is reset.
+   *
+   * @param delegate - The {@link StateSaveDelegate} to call for a change that must be saved before it is answered
+   */
+  setupStateSaveDelegate?(delegate?: StateSaveDelegate): void
 }
 
 /**

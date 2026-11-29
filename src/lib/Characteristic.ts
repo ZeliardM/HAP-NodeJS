@@ -253,6 +253,35 @@ import type {
   WiFiConfigurationControl,
   WiFiSatelliteStatus,
 } from './definitions/index.js'
+import type {
+  BufferActivityCommand,
+  BufferEventCommand,
+  BufferEventSequenceNumber,
+  BufferUploadCommand,
+  CameraCapabilities,
+  CameraClientCertificate,
+  CameraClientCertificateStatus,
+  CameraClientCSR,
+  CameraKey,
+  CameraKeyID,
+  CameraRecordingPublishingPoint,
+  CameraZones,
+  ContributingSensors,
+  MotionEnabled,
+  RTPStreamingControl,
+  SensorUUID,
+  StreamingEnabled,
+  SupportedAudioStreamTiers,
+  SupportedVideoStreamTiers,
+  WebRTCNumberOfActiveSessions,
+  WebRTCProvideAnswer,
+  WebRTCReoffer,
+  WebRTCSolicitOffer,
+  WebRTCStreamingControl,
+  WebRTCSupportedAudioStreamTiers,
+  WebRTCSupportedVideoStreamTiers,
+  WebRTCUpdateSession,
+} from './definitions/ModernDefinitions.js'
 
 import assert from 'node:assert'
 import { EventEmitter } from 'node:events'
@@ -532,6 +561,10 @@ export interface SerializedCharacteristic {
   constructorName?: string
 
   value: Nullable<CharacteristicValue>
+  /**
+   * False when the value was left out on purpose, so it is not restored.
+   */
+  valuePersisted?: boolean
   props: CharacteristicProps
 }
 
@@ -1765,12 +1798,134 @@ export class Characteristic extends EventEmitter {
    */
   public static WiFiSatelliteStatus: typeof WiFiSatelliteStatus
   // =-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+  // the modern camera definitions, which the metadata the generator reads does not have yet
+  /**
+   * @group Characteristic Definitions
+   */
+  public static BufferActivityCommand: typeof BufferActivityCommand
+  /**
+   * @group Characteristic Definitions
+   */
+  public static BufferEventCommand: typeof BufferEventCommand
+  /**
+   * @group Characteristic Definitions
+   */
+  public static BufferEventSequenceNumber: typeof BufferEventSequenceNumber
+  /**
+   * @group Characteristic Definitions
+   */
+  public static BufferUploadCommand: typeof BufferUploadCommand
+  /**
+   * @group Characteristic Definitions
+   */
+  public static CameraCapabilities: typeof CameraCapabilities
+  /**
+   * @group Characteristic Definitions
+   */
+  public static CameraClientCSR: typeof CameraClientCSR
+  /**
+   * @group Characteristic Definitions
+   */
+  public static CameraClientCertificate: typeof CameraClientCertificate
+  /**
+   * @group Characteristic Definitions
+   */
+  public static CameraClientCertificateStatus: typeof CameraClientCertificateStatus
+  /**
+   * @group Characteristic Definitions
+   */
+  public static CameraKey: typeof CameraKey
+  /**
+   * @group Characteristic Definitions
+   */
+  public static CameraKeyID: typeof CameraKeyID
+  /**
+   * @group Characteristic Definitions
+   */
+  public static CameraRecordingPublishingPoint: typeof CameraRecordingPublishingPoint
+  /**
+   * @group Characteristic Definitions
+   */
+  public static CameraZones: typeof CameraZones
+  /**
+   * @group Characteristic Definitions
+   */
+  public static ContributingSensors: typeof ContributingSensors
+  /**
+   * @group Characteristic Definitions
+   */
+  public static MotionEnabled: typeof MotionEnabled
+  /**
+   * @group Characteristic Definitions
+   */
+  public static RTPStreamingControl: typeof RTPStreamingControl
+  /**
+   * @group Characteristic Definitions
+   */
+  public static SensorUUID: typeof SensorUUID
+  /**
+   * @group Characteristic Definitions
+   */
+  public static StreamingEnabled: typeof StreamingEnabled
+  /**
+   * @group Characteristic Definitions
+   */
+  public static SupportedAudioStreamTiers: typeof SupportedAudioStreamTiers
+  /**
+   * @group Characteristic Definitions
+   */
+  public static SupportedVideoStreamTiers: typeof SupportedVideoStreamTiers
+  /**
+   * @group Characteristic Definitions
+   */
+  public static WebRTCNumberOfActiveSessions: typeof WebRTCNumberOfActiveSessions
+  /**
+   * @group Characteristic Definitions
+   */
+  public static WebRTCProvideAnswer: typeof WebRTCProvideAnswer
+  /**
+   * @group Characteristic Definitions
+   */
+  public static WebRTCReoffer: typeof WebRTCReoffer
+  /**
+   * @group Characteristic Definitions
+   */
+  public static WebRTCSolicitOffer: typeof WebRTCSolicitOffer
+  /**
+   * @group Characteristic Definitions
+   */
+  public static WebRTCStreamingControl: typeof WebRTCStreamingControl
+  /**
+   * @group Characteristic Definitions
+   */
+  public static WebRTCSupportedAudioStreamTiers: typeof WebRTCSupportedAudioStreamTiers
+  /**
+   * @group Characteristic Definitions
+   */
+  public static WebRTCSupportedVideoStreamTiers: typeof WebRTCSupportedVideoStreamTiers
+  /**
+   * @group Characteristic Definitions
+   */
+  public static WebRTCUpdateSession: typeof WebRTCUpdateSession
 
   // NOTICE: when adding/changing properties, remember to possibly adjust the serialize/deserialize functions
   public displayName: string
   public UUID: string
   iid: Nullable<number> = null
   value: Nullable<CharacteristicValue> = null
+
+  /**
+   * Whether the value is kept when the accessory is saved. Off for values that hold keys or one-time commands.
+   *
+   * @private
+   */
+  persistValue = true
+  /**
+   * Reads the value for the requesting connection on every `/accessories` request.
+   *
+   * @private
+   */
+  readValueForConnection = false
   /**
    * @private
    */
@@ -3058,6 +3213,7 @@ export class Characteristic extends EventEmitter {
    */
   replaceBy(characteristic: Characteristic): void {
     this.props = characteristic.props
+    this.readValueForConnection = characteristic.readValueForConnection
     this.updateValue(characteristic.value)
 
     const getListeners = characteristic.listeners(CharacteristicEventTypes.GET)
@@ -3098,7 +3254,7 @@ export class Characteristic extends EventEmitter {
       // special workaround for event only programmable switch event, which must always return null
       object.value = null
     } else { // query the current value
-      const value = contactGetHandlers
+      const value = contactGetHandlers || this.readValueForConnection
         ? await this.handleGetRequest(connection).catch(() => {
             const value = this.getDefaultValue()
             debug('[%s] Error getting value for characteristic on /accessories request. Returning default value instead: %s', this.displayName, `${value}`)
@@ -3154,7 +3310,10 @@ export class Characteristic extends EventEmitter {
       UUID: characteristic.UUID,
       eventOnlyCharacteristic: characteristic.UUID === Characteristic.ProgrammableSwitchEvent.UUID, // support downgrades for now
       constructorName,
-      value: characteristic.value,
+      value: characteristic.persistValue ? characteristic.value : null,
+      ...(!characteristic.persistValue
+        ? { valuePersisted: false as const }
+        : {}),
       props: clone({}, characteristic.props),
     }
   }
@@ -3178,7 +3337,9 @@ export class Characteristic extends EventEmitter {
       characteristic = new Characteristic(json.displayName, json.UUID, json.props)
     }
 
-    characteristic.value = json.value
+    if (characteristic.persistValue && json.valuePersisted !== false) {
+      characteristic.value = json.value
+    }
 
     return characteristic
   }

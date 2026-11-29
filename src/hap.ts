@@ -1,3 +1,6 @@
+import type * as ModernCharacteristics from './lib/definitions/ModernCharacteristicDefinitions.js'
+import type * as ModernServices from './lib/definitions/ModernServiceDefinitions.js'
+
 import { readFileSync } from 'node:fs'
 
 import createDebug from 'debug'
@@ -68,6 +71,8 @@ printInit()
 export declare namespace _definitions { // eslint-disable-line ts/no-namespace
   export {
     Characteristics,
+    ModernCharacteristics,
+    ModernServices,
     Services,
   }
 }

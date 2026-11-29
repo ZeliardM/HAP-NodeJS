@@ -145,6 +145,7 @@ export class ControllerStorage {
 
   public trackController(controller: SerializableController): void {
     controller.setupStateChangeDelegate(this.handleStateChange.bind(this, controller)) // setup delegate
+    controller.setupStateSaveDelegate?.(this.saveStateNow.bind(this, controller))
 
     hksvDebug('trackController acc=%s ctrl=%s initialized=%s',
       this.accessoryUUID, controller.controllerId(), this.initialized)
@@ -163,6 +164,7 @@ export class ControllerStorage {
     }
 
     controller.setupStateChangeDelegate(undefined) // remove association with this storage object
+    controller.setupStateSaveDelegate?.(undefined)
 
     this.purgeControllerData(controller)
   }
@@ -205,6 +207,39 @@ export class ControllerStorage {
       this.enqueueSaveRequest(100)
     } else {
       hksvDebug('handleStateChange acc=%s: not enqueuing save — storage not yet initialized', this.accessoryUUID)
+    }
+  }
+
+  /**
+   * Saves a controller's state before returning, for state it must not lose once it has
+   * answered the request that changed it. It queues no later save: one left behind would
+   * throw from its timer while the storage keeps failing. A failed save keeps the stored
+   * state as it was, as the controller does when it refuses the request.
+   */
+  private saveStateNow(controller: SerializableController): void {
+    if (this.restoring) {
+      throw new Error('Cannot save controllerData while it is restored!')
+    }
+    if (!this.initialized) {
+      throw new Error('Cannot save controllerData before the stored data was loaded!')
+    }
+    const id = controller.controllerId()
+    const previous = this.controllerData[id]
+    const serialized = controller.serialize()
+    if (serialized) {
+      this.controllerData[id] = { ...previous, data: serialized }
+    } else {
+      delete this.controllerData[id]
+    }
+    try {
+      this.save()
+    } catch (error) {
+      if (previous) {
+        this.controllerData[id] = previous
+      } else {
+        delete this.controllerData[id]
+      }
+      throw error
     }
   }
 

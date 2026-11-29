@@ -103,6 +103,157 @@ describe('controllerStorage', () => {
     clearTimeout(storage.queuedSaveTimeout)
   })
 
+  it('should save an immediate state change before returning', () => {
+    const username = 'AA:BB:CC:00:00:20'
+    const accessory = new Accessory('Test', uuid.generate('controller-storage-immediate'))
+    const storage = accessory.controllerStorage
+    const controller = new SteppedController()
+    storage.trackController(controller)
+    storage.load(username)
+    // @ts-expect-error: private access
+    clearTimeout(storage.queuedSaveTimeout)
+
+    // @ts-expect-error: private access
+    storage.queuedSaveTimeout = undefined
+
+    controller.state = { first: 'secret', second: 'kept' }
+    // @ts-expect-error: private access
+    storage.saveStateNow(controller)
+    // @ts-expect-error: private access
+    expect(storage.queuedSaveTimeout).toBeUndefined()
+    expect(HAPStorage.storage().getItem(ControllerStorage.persistKey(username))).toMatchObject({
+      accessories: {
+        [accessory.UUID]: [
+          {
+            type: 'stepped',
+            controllerData: {
+              data: { first: 'secret', second: 'kept' },
+            },
+          },
+        ],
+      },
+    })
+    // @ts-expect-error: private access
+    storage.handleStateChange(controller)
+    // @ts-expect-error: private access
+    expect(storage.queuedSaveTimeout).toBeDefined()
+    // @ts-expect-error: private access
+    clearTimeout(storage.queuedSaveTimeout)
+    HAPStorage.storage().removeItemSync(ControllerStorage.persistKey(username))
+  })
+
+  it('should keep the stored state and queue no save when an immediate save fails', () => {
+    const username = 'AA:BB:CC:00:00:21'
+    const accessory = new Accessory('Test', uuid.generate('controller-storage-immediate-failure'))
+    const storage = accessory.controllerStorage
+    const controller = new SteppedController()
+    controller.state = { first: 'kept', second: 'kept' }
+    storage.trackController(controller)
+    storage.load(username)
+    // @ts-expect-error: private access
+    clearTimeout(storage.queuedSaveTimeout)
+    // @ts-expect-error: private access
+    storage.queuedSaveTimeout = undefined
+    // @ts-expect-error: private access
+    storage.handleStateChange(controller)
+    // @ts-expect-error: private access
+    clearTimeout(storage.queuedSaveTimeout)
+    // @ts-expect-error: private access
+    storage.queuedSaveTimeout = undefined
+    const write = vi.spyOn(HAPStorage.storage(), 'setItemSync').mockImplementation(() => {
+      throw new Error('the disk is full')
+    })
+
+    try {
+      controller.state = { first: 'refused', second: 'refused' }
+      // @ts-expect-error: private access
+      expect(() => storage.saveStateNow(controller)).toThrow('the disk is full')
+      // @ts-expect-error: private access
+      expect(storage.controllerData.stepped.data).toEqual({ first: 'kept', second: 'kept' })
+      // a save left queued would throw from its timer while the disk stays full
+      // @ts-expect-error: private access
+      expect(storage.queuedSaveTimeout).toBeUndefined()
+    } finally {
+      write.mockRestore()
+    }
+  })
+
+  it('should throw for an immediate state change it cannot store, and leave a delayed one alone', () => {
+    const accessory = new Accessory('Test', uuid.generate('controller-storage-unloaded'))
+    const storage = accessory.controllerStorage
+    const controller = new SteppedController()
+    storage.trackController(controller)
+    // @ts-expect-error: private access
+    expect(() => storage.saveStateNow(controller)).toThrow('before the stored data was loaded')
+    // @ts-expect-error: private access
+    expect(() => storage.handleStateChange(controller)).not.toThrow()
+
+    // @ts-expect-error: private access
+    storage.restoring = true
+    // @ts-expect-error: private access
+    expect(() => storage.saveStateNow(controller)).toThrow('while it is restored')
+    // @ts-expect-error: private access
+    expect(() => storage.handleStateChange(controller)).not.toThrow()
+  })
+
+  it('should keep the stock delegate type, which a delegate with a value or arguments of its own fits', () => {
+    const changes: string[] = []
+    class Store {
+      save(force = false): void {
+        changes.push(force ? 'forced' : 'bound')
+      }
+    }
+    const delegates: StateChangeDelegate[] = [
+      () => changes.push('returns a value'),
+      (reason = 'has a default') => {
+        changes.push(reason)
+      },
+      Store.prototype.save.bind(new Store()),
+    ]
+    for (const delegate of delegates) {
+      delegate()
+    }
+    expect(changes).toEqual(['returns a value', 'has a default', 'bound'])
+  })
+
+  it('should set up a stock controller as before, and a save delegate only for a controller that takes one', () => {
+    const storage = new Accessory('Test', uuid.generate('controller-storage-save-delegate')).controllerStorage
+    // a controller written for the stock interface may take a second argument of its own
+    const eager: boolean[] = []
+    class EagerController extends SteppedController {
+      setupStateChangeDelegate(delegate?: StateChangeDelegate, eagerly = false): void {
+        super.setupStateChangeDelegate(delegate)
+        eager.push(eagerly)
+      }
+    }
+    const saves: unknown[] = []
+    class SavingController extends SteppedController {
+      controllerId(): ControllerIdentifier {
+        return 'saving'
+      }
+
+      setupStateSaveDelegate(delegate?: () => void): void {
+        saves.push(delegate)
+      }
+    }
+    const stock = new EagerController()
+    const saving = new SavingController()
+
+    storage.trackController(stock)
+    storage.trackController(saving)
+    expect(eager).toEqual([false])
+    expect(saves).toEqual([
+      expect.any(Function),
+    ])
+    storage.untrackController(stock)
+    storage.untrackController(saving)
+    expect(eager).toEqual([false, false])
+    expect(saves).toEqual([
+      expect.any(Function),
+      undefined,
+    ])
+  })
+
   it('the reset after unreadable stored data is saved', () => {
     const accessory = new Accessory('Test', uuid.generate('controller-storage-reset'))
     const storage = new ControllerStorage(accessory)

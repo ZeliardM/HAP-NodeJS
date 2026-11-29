@@ -75,6 +75,16 @@ import type {
   Window,
   WindowCovering,
 } from './definitions/index.js'
+import type {
+  CameraBufferManagement,
+  CameraCapabilitiesManagement,
+  CameraClientCertificateManagement,
+  CameraGlobalOperatingMode,
+  CameraKeyManagement,
+  CameraMotionZones,
+  CameraMultiTierRTPStreamManagement,
+  CameraWebRTCStreamManagement,
+} from './definitions/ModernDefinitions.js'
 
 import assert from 'node:assert'
 import { EventEmitter } from 'node:events'
@@ -474,6 +484,39 @@ export class Service extends EventEmitter {
    */
   public static WindowCovering: typeof WindowCovering
   // =-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+  // the modern camera definitions, which the metadata the generator reads does not have yet
+  /**
+   * @group Service Definitions
+   */
+  public static CameraBufferManagement: typeof CameraBufferManagement
+  /**
+   * @group Service Definitions
+   */
+  public static CameraCapabilitiesManagement: typeof CameraCapabilitiesManagement
+  /**
+   * @group Service Definitions
+   */
+  public static CameraClientCertificateManagement: typeof CameraClientCertificateManagement
+  /**
+   * @group Service Definitions
+   */
+  public static CameraGlobalOperatingMode: typeof CameraGlobalOperatingMode
+  /**
+   * @group Service Definitions
+   */
+  public static CameraKeyManagement: typeof CameraKeyManagement
+  /**
+   * @group Service Definitions
+   */
+  public static CameraMotionZones: typeof CameraMotionZones
+  /**
+   * @group Service Definitions
+   */
+  public static CameraMultiTierRTPStreamManagement: typeof CameraMultiTierRTPStreamManagement
+  /**
+   * @group Service Definitions
+   */
+  public static CameraWebRTCStreamManagement: typeof CameraWebRTCStreamManagement
 
   // NOTICE: when adding/changing properties, remember to possibly adjust the serialize/deserialize functions
   public displayName: string

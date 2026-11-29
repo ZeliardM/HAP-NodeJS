@@ -1,3 +1,5 @@
+import type { ModernCameraControllerState } from './ModernCameraController.js'
+
 /* global NodeJS */
 import { Buffer } from 'node:buffer'
 import crypto from 'node:crypto'
@@ -36,6 +38,7 @@ import {
 import { HAPStatus } from '../HAPServer.js'
 import { Service } from '../Service.js'
 import { HapStatusError } from '../util/hapStatusError.js'
+import { isModernCameraState, modernToNativeCameraState, prepareNativeCameraServices, validateModernCameraState } from './CameraControllerMigration.js'
 import { ControllerIdentifier, ControllerServiceMap, DefaultControllerType, SerializableController, StateChangeDelegate } from './Controller.js'
 
 const debug = createDebug('HAP-NodeJS:Camera:Controller')
@@ -601,7 +604,9 @@ export class CameraController extends EventEmitter implements SerializableContro
   }
 
   protected _initWithServices(serviceMap: CameraControllerServiceMap): { serviceMap: CameraControllerServiceMap, updated: boolean } {
-    let modifiedServiceMap = false
+    // a camera that was a ModernCameraController before drops its services, and recording builds its own below
+    const fromModernCamera = prepareNativeCameraServices(serviceMap)
+    let modifiedServiceMap = fromModernCamera
 
     for (let i = 0; true; i++) {
       const streamManagementService = serviceMap[CameraController.STREAM_MANAGEMENT + i]
@@ -686,6 +691,10 @@ export class CameraController extends EventEmitter implements SerializableContro
           this.recording.options,
           this.recording.delegate,
           eventTriggers,
+          undefined,
+          fromModernCamera && serviceMap.dataStreamTransportManagement // the modern camera's is kept
+            ? new DataStreamManagement(serviceMap.dataStreamTransportManagement)
+            : undefined,
         )
 
         serviceMap.cameraEventRecordingManagement = this.recordingManagement.recordingManagementService
@@ -931,7 +940,16 @@ export class CameraController extends EventEmitter implements SerializableContro
   /**
    * @private
    */
-  deserialize(serialized: CameraControllerState): void {
+  deserialize(serialized: CameraControllerState | ModernCameraControllerState): void {
+    let converted = false
+    if (isModernCameraState(serialized)) {
+      validateModernCameraState(serialized)
+      serialized = modernToNativeCameraState(serialized, {
+        streamManagements: this.streamManagements.map((_management, id) => ({ id, active: true })),
+        recordingManagement: this.recordingManagement?.serialize(),
+      })
+      converted = true
+    }
     for (const streamManagementState of serialized.streamManagements) {
       const streamManagement = this.streamManagements[streamManagementState.id]
       if (streamManagement) {
@@ -950,6 +968,10 @@ export class CameraController extends EventEmitter implements SerializableContro
 
         this.stateChangeDelegate?.()
       }
+    }
+    if (converted) {
+      // ControllerStorage ignores changes while it restores, so report the converted state once its guard has cleared
+      queueMicrotask(() => this.stateChangeDelegate?.())
     }
   }
 

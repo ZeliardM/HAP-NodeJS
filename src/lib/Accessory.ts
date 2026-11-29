@@ -45,6 +45,7 @@ import {
   ControllerServiceMap,
   isSerializableController,
 } from './controller/index.js'
+import { ModernCameraController } from './controller/ModernCameraController.js'
 import {
   AccessoriesCallback,
   AddPairingCallback,
@@ -432,7 +433,7 @@ export class Accessory extends EventEmitter {
 
   private controllers: Record<ControllerIdentifier, ControllerContext> = {}
   private serializedControllers?: Record<ControllerIdentifier, ControllerServiceMap> // store uninitialized controller data after a Accessory.deserialize call
-  private activeCameraController?: CameraController
+  private activeCameraController?: CameraController | ModernCameraController
 
   /**
    * @private
@@ -847,7 +848,7 @@ export class Accessory extends EventEmitter {
 
     this.controllers[id] = context
 
-    if (controller instanceof CameraController) { // save CameraController for Snapshot handling
+    if (controller instanceof CameraController || controller instanceof ModernCameraController) { // save CameraController for Snapshot handling
       this.activeCameraController = controller
     }
   }
@@ -1911,7 +1912,7 @@ export class Accessory extends EventEmitter {
       const aid = data.aid // aid is optionally supplied by HomeKit (for example when camera is bridged, multiple cams, etc)
 
       let accessory: Accessory | undefined
-      let controller: CameraController | undefined
+      let controller: CameraController | ModernCameraController | undefined
       if (aid) {
         accessory = this.getAccessoryByAID(aid)
         if (accessory && accessory.activeCameraController) {

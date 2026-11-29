@@ -461,11 +461,12 @@ export class RecordingManagement {
     delegate: CameraRecordingDelegate,
     eventTriggerOptions: Set<EventTriggerOption>,
     services?: RecordingManagementServices,
+    dataStreamManagement?: DataStreamManagement, // services built here are built around it, if given
   ) {
     this.options = options
     this.delegate = delegate
 
-    const recordingServices = services || this.constructService()
+    const recordingServices = services || this.constructService(dataStreamManagement)
     this.recordingManagementService = recordingServices.recordingManagement
     this.operatingModeService = recordingServices.operatingMode
     this.dataStreamManagement = recordingServices.dataStreamManagement
@@ -484,7 +485,7 @@ export class RecordingManagement {
     hksvDebug('RecordingManagement created (eventTriggers=0x%s)', this.eventTriggerOptions.toString(16))
   }
 
-  private constructService(): RecordingManagementServices {
+  private constructService(dataStreamManagement = new DataStreamManagement()): RecordingManagementServices {
     const recordingManagement = new Service.CameraRecordingManagement('', '')
     recordingManagement.setCharacteristic(Characteristic.Active, false)
     recordingManagement.setCharacteristic(Characteristic.RecordingAudioActive, false)
@@ -494,7 +495,6 @@ export class RecordingManagement {
     operatingMode.setCharacteristic(Characteristic.HomeKitCameraActive, true)
     operatingMode.setCharacteristic(Characteristic.PeriodicSnapshotsActive, true)
 
-    const dataStreamManagement = new DataStreamManagement()
     recordingManagement.addLinkedService(dataStreamManagement.getService())
 
     return {
